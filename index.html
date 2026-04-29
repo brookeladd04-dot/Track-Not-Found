@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>404 – Track Not Found</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link rel="stylesheet" href="styles.css">
+
+<script src="https://cdn.jsdelivr.net/npm/p5@1.9.0/lib/p5.min.js"></script>
+
+</head>
+
+<body>
+
+<div id="ui">
+
+  <h1 class="title">TRACK NOT FOUND</h1>
+
+  <div class="numbers">
+    <span class="four left">4</span>
+    <span class="four right">4</span>
+  </div>
+
+  <div class="instructions">
+    <p>drag to find the beat</p>
+    <p>press space for lights</p>
+  </div>
+
+  <a href="/" class="home">GET BACK ON TRACK →</a>
+
+</div>
+
+<script>
+
+// ---------------- DJ SYSTEM ----------------
+let circles = [];
+let ripple = null;
+
+let bgColor;
+let targetBgColor;
+
+// mouse energy system
+let mouseSpeed = 0;
+let lastMouseX = 0;
+let lastMouseY = 0;
+let energy = 0;
+
+// ---------------- SETUP ----------------
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+
+  bgColor = color(10, 10, 18);
+  targetBgColor = color(10, 10, 18);
+
+  let cols = 3;
+  let rows = 3;
+
+  let spacingX = width / (cols + 1);
+  let spacingY = height / (rows + 1);
+
+  let index = 0;
+
+  for (let y = 1; y <= rows; y++) {
+    for (let x = 1; x <= cols; x++) {
+      let c = new RotCircle(x * spacingX, y * spacingY);
+
+      if (index === 4) {
+        c.isCenter = true;
+        c.baseSize = 140;
+      }
+
+      circles.push(c);
+      index++;
+    }
+  }
+}
+
+// ---------------- DRAW ----------------
+function draw() {
+
+  // 🎧 mouse velocity energy
+  let dx = mouseX - lastMouseX;
+  let dy = mouseY - lastMouseY;
+
+  mouseSpeed = dist(mouseX, mouseY, lastMouseX, lastMouseY);
+  lastMouseX = mouseX;
+  lastMouseY = mouseY;
+
+  energy = lerp(energy, mouseSpeed * 6, 0.1);
+  energy *= 0.96;
+
+  // 🎛 DJ background
+  drawDJBackground();
+
+  // subtle color wash
+  background(
+    targetBgColor.levels[0],
+    targetBgColor.levels[1],
+    targetBgColor.levels[2],
+    30
+  );
+
+  // circles
+  for (let c of circles) {
+    c.update();
+    c.display();
+  }
+
+  // ripple
+  if (ripple) {
+    ripple.update();
+    ripple.show();
+    if (ripple.done) ripple = null;
+  }
+
+  updateHTML();
+}
+
+// ---------------- DJ GRID BACKGROUND ----------------
+function drawDJBackground() {
+  let t = frameCount * 0.02;
+
+  for (let x = 0; x < width; x += 50) {
+    for (let y = 0; y < height; y += 50) {
+
+      let d = dist(mouseX, mouseY, x, y);
+
+      let mouseBoost = max(0, 1 - d / 260);
+
+      let rippleBoost = 0;
+      if (ripple) {
+        let rd = dist(x, y, ripple.pos.x, ripple.pos.y);
+        rippleBoost = max(0, 1 - rd / ripple.radius);
+      }
+
+      let wave = sin(t + x * 0.01 + y * 0.01);
+
+      let intensity = wave * 0.5 + mouseBoost * 1.6 + rippleBoost * 2.2 + energy * 0.05;
+
+      let r = 20 + intensity * 220;
+      let g = 40 + intensity * 140;
+      let b = 120 + intensity * 255;
+
+      noStroke();
+      fill(r, g, b, 20 + intensity * 90);
+
+      let size = 8 + intensity * 28;
+      rect(x, y, size, size);
+    }
+  }
+}
+
+// ---------------- UI ----------------
+function updateHTML() {
+  let title = document.querySelector(".title");
+
+  let scale = 1 + sin(frameCount * 0.05) * 0.02;
+  title.style.transform = `scale(${scale})`;
+
+  let opacity = 0.85 + sin(frameCount * 0.05) * 0.1;
+  title.style.opacity = opacity;
+}
+
+// ---------------- INTERACTION ----------------
+function mousePressed() {
+  ripple = new Ripple(mouseX, mouseY);
+}
+
+function mouseMoved() {
+  for (let c of circles) {
+    let d = dist(mouseX, mouseY, c.pos.x, c.pos.y);
+    if (d < 40) {
+      ripple = new Ripple(c.pos.x, c.pos.y);
+      break;
+    }
+  }
+}
+
+function mouseDragged() {
+  ripple = new Ripple(mouseX, mouseY);
+}
+
+function keyPressed() {
+  if (key === ' ') {
+    targetBgColor = color(random(50, 255), random(50, 255), random(50, 255));
+  }
+}
+
+// ---------------- CIRCLES ----------------
+class RotCircle {
+  constructor(x, y) {
+    this.pos = createVector(x, y);
+    this.baseSize = 60;
+    this.size = this.baseSize;
+
+    this.col = color(255);
+    this.isCenter = false;
+  }
+
+  update() {
+    let d = dist(mouseX, mouseY, this.pos.x, this.pos.y);
+
+    let targetSize = this.baseSize;
+
+    let influence = this.isCenter ? 200 : 140;
+
+    if (d < influence) {
+      targetSize = map(d, 0, influence, this.baseSize * 1.6, this.baseSize);
+    }
+
+    if (ripple) {
+      let rd = dist(this.pos.x, this.pos.y, ripple.pos.x, ripple.pos.y);
+      let wave = abs(rd - ripple.radius);
+
+      if (wave < 30) {
+        targetSize += map(wave, 0, 30, 60, 0);
+      }
+    }
+
+    this.size = lerp(this.size, targetSize, 0.15);
+  }
+
+  display() {
+    push();
+    translate(this.pos.x, this.pos.y);
+
+    let jitter = sin(frameCount * 0.3 + this.pos.x) * 2;
+
+    noStroke();
+    fill(255);
+    circle(0, 0, this.size + jitter);
+
+    fill(0);
+    circle(0, 0, this.size * 0.45 + jitter);
+
+    pop();
+  }
+}
+
+class Ripple {
+  constructor(x, y) {
+    this.pos = createVector(x, y);
+    this.radius = 0;
+    this.speed = 8;
+    this.maxRadius = 900;
+    this.done = false;
+  }
+
+  update() {
+    this.radius += this.speed;
+    if (this.radius > this.maxRadius) this.done = true;
+  }
+
+  show() {
+    noFill();
+
+    for (let i = 0; i < 3; i++) {
+      stroke(120, 180, 255, 140 - i * 40);
+      strokeWeight(2);
+      circle(this.pos.x, this.pos.y, (this.radius - i * 20) * 2);
+    }
+  }
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+}
+
+</script>
+
+</body>
+</html>
